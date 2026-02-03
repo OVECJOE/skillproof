@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "compile": "hardhat compile",
-    "test": "REPORT_GAS=true hardhat test",
+    "test": "hardhat test",
     "test:coverage": "hardhat coverage",
     "test:gas": "REPORT_GAS=true hardhat test",
     "format": "prettier --write 'contracts/**/*.sol' 'test/**/*.ts' 'ignition/**/*.ts'",
