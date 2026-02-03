@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./SkillProof.sol";
 
 /**
@@ -15,7 +16,7 @@ import "./SkillProof.sol";
  * - 2% protocol fee
  * - Reputation building
  */
-contract TrustBounty {
+contract TrustBounty is ReentrancyGuard {
     // ============ TYPE DECLARATIONS ============
 
     enum BountyStatus {
@@ -86,6 +87,7 @@ contract TrustBounty {
     uint256 public protocolFees;
 
     address public owner;
+    bool public paused;
 
     // ============ EVENTS ============
 
@@ -152,6 +154,18 @@ contract TrustBounty {
         owner = msg.sender;
     }
 
+    // ============ MODIFIERS ============
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert Unauthorized();
+        _;
+    }
+
+    modifier whenNotPaused() {
+        if (paused) revert Unauthorized();
+        _;
+    }
+
     // ============ EXTERNAL FUNCTIONS ============
 
     /**
@@ -173,7 +187,7 @@ contract TrustBounty {
         uint16 _minScore,
         uint8 _minAttestations,
         uint256 _duration
-    ) external payable returns (uint256 bountyId) {
+    ) external payable whenNotPaused returns (uint256 bountyId) {
         if (msg.value == 0) revert InvalidReward();
         if (_duration == 0) revert InvalidDeadline();
 
@@ -205,7 +219,7 @@ contract TrustBounty {
     function applyToBounty(
         uint256 _bountyId,
         string calldata _coverLetter
-    ) external {
+    ) external whenNotPaused {
         Bounty storage bounty = bounties[_bountyId];
 
         if (bounty.client == address(0)) revert BountyNotFound();
@@ -237,7 +251,7 @@ contract TrustBounty {
     function acceptApplication(
         uint256 _bountyId,
         address _worker
-    ) external {
+    ) external whenNotPaused {
         Bounty storage bounty = bounties[_bountyId];
 
         if (msg.sender != bounty.client) revert Unauthorized();
@@ -272,7 +286,7 @@ contract TrustBounty {
     function submitWork(
         uint256 _bountyId,
         string calldata _submissionHash
-    ) external {
+    ) external whenNotPaused {
         Bounty storage bounty = bounties[_bountyId];
 
         if (msg.sender != bounty.worker) revert Unauthorized();
@@ -288,7 +302,7 @@ contract TrustBounty {
      * @notice Approve work and release payment
      * @param _bountyId Bounty ID
      */
-    function approveWork(uint256 _bountyId) external {
+    function approveWork(uint256 _bountyId) external whenNotPaused nonReentrant() {
         Bounty storage bounty = bounties[_bountyId];
 
         if (msg.sender != bounty.client) revert Unauthorized();
@@ -314,7 +328,7 @@ contract TrustBounty {
      * @notice Cancel an open bounty and refund client
      * @param _bountyId Bounty ID
      */
-    function cancelBounty(uint256 _bountyId) external {
+    function cancelBounty(uint256 _bountyId) external whenNotPaused {
         Bounty storage bounty = bounties[_bountyId];
 
         if (msg.sender != bounty.client) revert Unauthorized();
@@ -337,7 +351,7 @@ contract TrustBounty {
     function raiseDispute(
         uint256 _bountyId,
         string calldata _reason
-    ) external {
+    ) external whenNotPaused {
         Bounty storage bounty = bounties[_bountyId];
 
         // Only client or worker can raise dispute
@@ -406,9 +420,7 @@ contract TrustBounty {
     /**
      * @notice Withdraw protocol fees (owner only)
      */
-    function withdrawFees() external {
-        if (msg.sender != owner) revert Unauthorized();
-
+    function withdrawFees() external onlyOwner whenNotPaused {
         uint256 amount = protocolFees;
         protocolFees = 0;
 
